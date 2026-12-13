@@ -1,1 +1,8 @@
+# Generated output: regenerated deterministically by `node main.ts`.
 out/
+board.json
+dossier.json
+
+# The competition's input snapshot is mounted by the grader and
+# must never be committed; a local dev copy lives here instead.
+data/snapshot.json

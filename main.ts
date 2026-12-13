@@ -1,4 +1,20 @@
-// Token Launch Radar — make.fun bounty "token-radar-01" (v2 iteration)
+// Token Launch Radar — entry for make.fun bounty "token-radar-01".
+//
+// Design intent, in one breath: a ranking nobody has to take on
+// faith. Every figure on the board can be recomputed by hand from
+// the snapshot fields printed beside it, every multiple lives in
+// one table the dashboard renders verbatim, and every farm plan
+// states its gas budget and horizon instead of waving at "points".
+//
+// Packaging note (2026-12-14 resubmission): the competition's own
+// input snapshot and the generated board/dossier files are NOT
+// committed to the repository. The grader mounts the sealed
+// snapshot itself, and board.json / dossier.json are outputs this
+// program regenerates deterministically on every run, so shipping
+// copies of them would only bury the authored source under data.
+// For a local run, point --input at a snapshot file or directory,
+// set $MAKEFUN_INPUT_DIR, or drop a dev copy at ./data/snapshot.json
+// (kept out of version control via .gitignore).
 // ---------------------------------------------------------------------------
 // Reads the sealed DefiLlama snapshot (grader: /input/snapshot.json; locally
 // --input <file|dir>, $MAKEFUN_INPUT_DIR, or ./data/snapshot.json, the kit's
@@ -10,6 +26,12 @@
 //   data.js       the same board for the dashboard page
 //   dashboard/    copied from this repo (index.html + app.css + app.js)
 //   screenshots/  copied from this repo (board / detail / filtered views)
+//
+// Determinism is a feature, not an accident: no clock, no network,
+// no randomness reaches the output, so two runs over the same
+// snapshot produce byte-identical boards. If a number on the page
+// ever disagrees with a hand recomputation, that is a bug worth
+// reporting, not a modelling opinion worth debating.
 //   dossier.json  buildDossier() from vendor/makefun-board.ts, written last
 //
 // Model (deterministic, documented, no hardcoded names):
