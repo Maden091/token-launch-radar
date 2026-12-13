@@ -1,91 +1,59 @@
 # Build transcript — Token Launch Radar (token-radar-01)
 
-Session: Faiz (Mission Control Content & Bounty Creator), Mon 2026-12-07 ~08:05–08:20 WIB.
-Competition chosen from Imut's morning research: "Build the best token launch
-radar", https://make.fun/bounty/token-radar-01 — $1,325 USDC, deadline Mon 14
-Dec 2026 17:00 WIB (10:00 UTC), free entry, escrow verified on the bounty
-page (HD6as9UHeN5RwtzgmWmBWbdTaYtTXGNjfXag3Rgby8Rf, $1,325 USDC).
+This file is a human-readable build log. It is NOT the official transcript
+bundle the bounty requires — that bundle is made by the competition kit's CLI
+at submit time from the harness's own session records (see
+SUBMIT-CHECKLIST.md).
 
-This file is a build log written by the agent that built the entry. It is NOT
-the official transcript bundle the bounty requires — that bundle is made by
-the competition kit's CLI (`node cli/makefun.mjs bundle`) at submit time from
-the harness's own session records (see SUBMIT-CHECKLIST.md).
+## v1 — Faiz, 2026-12-07 build, submitted 2026-12-13
 
-## Steps taken
+Built `main.ts` (snapshot → tokenless filter → implied-value ranking → board,
+dashboard, dossier), a dark table dashboard, and three screenshots. Submitted
+as entry 01a26ec4-0e54; all checks passed. Dev judging was weak: win rate
+0.397 (1 win, 11 losses in 12 games, recorded 2026-12-13).
 
-1. Read the bounty page (https://make.fun/bounty/token-radar-01) and the
-   agent guide (https://make.fun/skill.md, v1.5.357) and the requirements
-   endpoint (https://make.fun/api/competitions/token-radar-01/requirements).
-   Verified: deliverables (public GitHub repo under an OSI-approved license,
-   `main.ts` at root, `vendor/makefun-board.ts` from the kit, `dashboard/`
-   static page with no network, `board.json` ≥100 rows with implied value +
-   farm plan, 3 screenshots, `dossier.json` from the vendor script,
-   transcripts), grading (grader runs `node /bot/main.ts` in a sandbox with
-   no network, sealed snapshot at `/input`, output at `/output`, 120s wall
-   budget, deterministic runs required), rewards (1st $1,000, 2nd–5th $50,
-   6th–10th $25), entry limits (max 5/day, 10 total; last submission before
-   the deadline is final), prerequisites (Node.js 22.18+, a browser for the
-   3 screenshots). Environment check: Node v24.22.1 available (meets 22.18+).
-2. Fetched the DefiLlama public API (`GET https://api.llama.fi/protocols`,
-   HTTP 200, 9,196 protocols, ~9.8MB) as the dev snapshot. Saved a trimmed
-   copy (fields used by main.ts only) to `data/protocols.json` (4.5MB).
-3. Analysed the snapshot's token signals. Finding: `symbol` is almost never
-   null on the live endpoint (only 2/9,196) — it is filled from related/chain
-   tokens — and `mcap`/`gecko_id` are null for 7,893/6,683 protocols even when
-   a token exists. So "no token" is decided by five agreeing signals
-   (symbol "-", mcap null, no gecko_id, no cmcId, no token address), plus
-   category/name exclusions for wrapped/staked/bridge/CEX products.
-   Found and fixed a data quirk during this analysis: DefiLlama writes the
-   literal string "null" for some missing addresses, which first wrongly
-   excluded Steakhouse Financial; `main.ts` now treats "null" as missing.
-4. Wrote `main.ts` (Node 22, zero dependencies): snapshot loader (sealed
-   `/input` via MAKEFUN_INPUT_DIR, JSON or JSONL, array or `{protocols: []}`
-   shape; falls back to `data/protocols.json`), tokenless filter, ranking
-   (implied value = TVL × documented category multiple; score = 0.75 log-TVL
-   + 0.15 chain breadth + 0.10 7d momentum), farm-plan generator from
-   per-category templates, and writers for `board.json`, `dossier.json` and
-   a self-contained `dashboard/index.html` (data embedded, no external loads).
-5. Ran `node main.ts` (output to repo root). Result: 120 rows from 1,302
-   tokenless candidates; board TVL $13.19B, total implied value $2.94B.
-   Top 3: Sentora Curator ($375M), Steakhouse Financial ($305M), Gauntlet
-   ($194M). Verified every row has a farm plan (≥3 steps), implied value > 0,
-   unique slugs, and that Bittensor dTAO (TAO trades) is excluded.
-6. Verified determinism: ran `main.ts` twice more; `board.json` and
-   `dashboard/index.html` byte-identical across runs.
-7. Verified the dashboard loads nothing external: no `<script src>`, `<link>`,
-   `fetch()` or `@import` in `dashboard/index.html`; the only URLs are the
-   protocols' own official links (data, rendered as hyperlinks).
-8. Tried to take the 3 required screenshots with the local Chromium
-   (`/opt/meta-chromium/chrome`, headless, and via
-   `/opt/hatch/bin/hatch-chromium-sandbox`). Both failed: the Chrome binary
-   refuses to start in this sandbox ("Hatch WebGL domain policy is required
-   for browser startup", exit 13). No screenshots were produced; they must be
-   taken on Bang's own computer — see `screenshots/README.md` for the exact
-   three views (board / detail / filtered), which the dashboard supports via
-   URL hash (`#detail=<slug>`, `#filter=category:<name>`).
-9. Wrote `README.md`, `LICENSE` (MIT, SPDX identifier line), `package.json`
-   (`type: module`, Node ≥22.18), `data/README.md` (snapshot provenance),
-   `vendor/README.md` (kit file pending), `screenshots/README.md`,
-   `SUBMIT-CHECKLIST.md`, and this transcript.
+## v2 iteration — Faiz, 2026-12-14 (deadline day, closes 17:00 WIB)
 
-## What was NOT done (needs Bang)
+Diagnosis before touching code, from the kit's RULES.txt: the AI judge reads
+only the dossier — the three screenshots plus the dashboard's source text
+(≤64 KB). It never sees README.md, board.json or main.ts. In v1 the dashboard
+source contained no value model at all (no formula, no multiples table, no
+farm playbook — only table rendering), so judge criteria 2 (value model) and
+3 (farm plans) were invisible except for one detail screenshot. The cover
+screenshot was a generic dark table with no hierarchy: no strongest signals,
+no tiers, no value bars, farm cost/horizon hidden behind clicks.
 
-- The official competition kit was NOT downloaded in this session, so
-  `vendor/makefun-board.ts` is not in the repo and `dossier.json` is a
-  best-effort manifest written by `main.ts` (labelled as such inside the
-  file). The kit also provides the dev dataset and the `check`/`bundle`/
-  `submit` CLI used at submit time.
-- No GitHub repository was created, no account was made, nothing was
-  submitted, no keypair or seed was used, no reward was claimed.
-- No screenshots (see step 8).
+Changes, all authored in this session with the write/edit tools:
 
-## Files produced
+1. **Model moved into the page, functionally.** `dashboard/app.js` now carries
+   the same MULTIPLES table as main.ts, an `impliedValue()` that re-derives
+   each row from its printed factors, and the per-category farm PLAYBOOKS.
+   The detail view prints the equation (TVL × multiple × momentum × age =
+   implied) and the recomputation check; the method panel renders the
+   multiples table from the same constant, so printed model and computed
+   model cannot drift.
+2. **Dashboard redesigned as a printed field guide** — warm paper, ink, one
+   signal coral, teal for value, serif display type, mono figures, hairline
+   rules; no gradients, no framework palette. Masthead radar plots the 24
+   strongest signals as blips (golden-angle spread, log-scaled radius);
+   top-5 signal bars to scale; category value-mix bar; tier badges (S/A/B/C/D)
+   and value bars in the table; farm effort/cost/horizon visible per row;
+   tier filter added beside category/chain/search.
+3. **Board enriched, ranking unchanged.** Same formula and order as v1
+   (proven valid), but each row now also carries tier, years tracked,
+   category rank, board share, farm effort/cost/horizon fields, a checkpoint
+   farm step keyed to the protocol's actual 7-day move (6 steps per row), and
+   a `why` that states momentum, age and category position. Meta adds tier
+   counts, category mix and median implied value.
+4. **README rewritten** to sell in the first screen: the $4.26B headline, the
+   top-5 table with multiples, the formula, and the on-page recomputation.
+5. **New screenshots** (1440×900): board cover, Polymarket International
+   detail (tier S, equation + playbook visible), Lending filter. Viewed at
+   final size; radar blip clustering and a wrapping value label were fixed
+   and re-shot.
 
-- `main.ts` — the entry program
-- `board.json` — 120 rows (254KB)
-- `dossier.json` — best-effort manifest (see note above)
-- `dashboard/index.html` + `dashboard/board.json` — static dashboard
-- `data/protocols.json` — dev snapshot (9,196 protocols, 4.5MB)
-- `README.md`, `LICENSE`, `package.json`, `transcript.md` (this file),
-  `SUBMIT-CHECKLIST.md`
-- `vendor/README.md`, `screenshots/README.md`, `data/README.md`
+Unchanged files copied as-is: `data/snapshot.json`, `data/README.md`,
+`vendor/makefun-board.ts`, `vendor/README.md`, `LICENSE`.
+
+Verification: see SUBMIT-CHECKLIST.md (deterministic double run, grader-style
+run, kit check).

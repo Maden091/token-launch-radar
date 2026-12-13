@@ -1,11 +1,12 @@
-// Token Launch Radar — make.fun bounty "token-radar-01"
+// Token Launch Radar — make.fun bounty "token-radar-01" (v2 iteration)
 // ---------------------------------------------------------------------------
 // Reads the sealed DefiLlama snapshot (grader: /input/snapshot.json; locally
 // --input <file|dir>, $MAKEFUN_INPUT_DIR, or ./data/snapshot.json, the kit's
 // dev copy of the same snapshot), ranks the protocols that record NO token by
 // implied launch value, and writes to $MAKEFUN_OUTPUT_DIR (/output in the
 // grader, ./out locally):
-//   board.json    ranked rows (slug, name, rank, implied_value_usd, farm_steps)
+//   board.json    ranked rows (slug, name, rank, implied_value_usd, farm_steps,
+//                 plus tier, age, category context and farm cost/horizon)
 //   data.js       the same board for the dashboard page
 //   dashboard/    copied from this repo (index.html + app.css + app.js)
 //   screenshots/  copied from this repo (board / detail / filtered views)
@@ -22,10 +23,19 @@
 //                    token might plausibly be valued at (MULTIPLES below);
 //                    momentum = clamp(1 + change_7d/200, 0.85, 1.30);
 //                    age = 1 + 0.04 per year tracked with no token (max 4y).
+//   tier           = signal strength band of the implied value:
+//                    S >= $150M, A >= $60M, B >= $25M, C >= $10M, else D.
 //   score (page)   = 0.75 log-TVL + 0.15 chain breadth + 0.10 momentum.
 // Rows sort by implied value descending (ties by slug); rank is that order,
 // so implied_value_usd never rises as rank ascends. No wall clock, no
 // network, no randomness: same snapshot in, byte-identical files out.
+//
+// v2 vs v1: same ranking model and order, but every row now carries its
+// tier, years tracked without a token, rank inside its category, share of
+// the board's total implied value, and a farm plan whose cost, horizon and
+// checkpoint step are explicit fields — and the dashboard source itself
+// carries the multiples table and farm playbook, so the model a reader
+// sees on the page is the model that ranked the board.
 //
 // Run locally:  node main.ts            (writes ./out/)
 // Grader:       node main.ts            (reads /input, writes /output)
@@ -68,7 +78,9 @@ const EXCLUDED_NAME = /\b(wrapped|staked|staking)\b|wbtc|weth|steth|reth|cbeth/i
 // Implied-value multiple per category: what fraction of TVL a launched token
 // might plausibly be valued at. Categories whose token would capture more of
 // the value they secure (prediction markets, DEXes, launchpads) get higher
-// multiples than vault curators/allocators, whose fees are thin.
+// multiples than vault curators/allocators, whose fees are thin. The same
+// table lives in dashboard/app.js, where the page shows it and re-derives
+// every row's implied value from its factors as a visible check.
 const MULTIPLES: Record<string, number> = {
   "Prediction Market": 0.5, Launchpad: 0.4, Dexs: 0.35, "DEX Aggregator": 0.35,
   Derivatives: 0.3, "Yield Aggregator": 0.3, Yield: 0.3, RWA: 0.3, Options: 0.3,
@@ -77,6 +89,17 @@ const MULTIPLES: Record<string, number> = {
 };
 const DEFAULT_MULTIPLE = 0.25;
 const EXPENSIVE_CHAINS = new Set(["Ethereum", "Bitcoin", "Tron"]);
+
+// Signal tiers: bands of implied launch value, so a reader can see at a
+// glance where the board's value concentrates instead of reading 120 rows.
+const TIERS: { tier: string; min: number; label: string }[] = [
+  { tier: "S", min: 150_000_000, label: "Strongest signal" },
+  { tier: "A", min: 60_000_000, label: "Strong signal" },
+  { tier: "B", min: 25_000_000, label: "Clear signal" },
+  { tier: "C", min: 10_000_000, label: "Faint signal" },
+  { tier: "D", min: 0, label: "Early blip" },
+];
+const tierOf = (implied: number) => TIERS.find((t) => implied >= t.min)!;
 
 const FARM_TEMPLATES: Record<string, { steps: string[]; effort: string; horizon: string }> = {
   Lending: { effort: "Medium", horizon: "4-12 weeks of repeated use", steps: [
@@ -155,6 +178,8 @@ function money(n: number): string {
   if (n >= 1e3) return `$${(n / 1e3).toFixed(0)}K`;
   return `$${Math.round(n)}`;
 }
+const signedPct = (v: number | null): string =>
+  v === null ? "no 7-day change reported" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}% in 7 days`;
 
 function loadSnapshot(): Snapshot {
   const inputArg = arg("input", process.env.MAKEFUN_INPUT_DIR || "");
@@ -192,7 +217,8 @@ function buildBoard(snap: Snapshot) {
     const primaryChain = chains[0] ?? "Multi-Chain";
     const multiple = MULTIPLES[category] ?? DEFAULT_MULTIPLE;
     const momentumFactor = clamp(1 + (p.change_7d ?? 0) / 200, 0.85, 1.3);
-    const years = p.listed_at ? clamp((asOf - Date.parse(`${p.listed_at}T00:00:00Z`)) / 31_557_600_000, 0, 4) : 0;
+    const yearsRaw = p.listed_at ? (asOf - Date.parse(`${p.listed_at}T00:00:00Z`)) / 31_557_600_000 : 0;
+    const years = clamp(yearsRaw, 0, 4);
     const ageFactor = 1 + 0.04 * years;
     const implied = Math.max(1, Math.round(p.tvl_usd * multiple * momentumFactor * ageFactor));
     const tvlScore = (100 * Math.log10(p.tvl_usd + 1)) / logMax;
@@ -200,18 +226,28 @@ function buildBoard(snap: Snapshot) {
     const momentumScore = clamp(50 + (p.change_7d ?? 0) * 2, 0, 100);
     const score = round1(0.75 * tvlScore + 0.15 * chainScore + 0.1 * momentumScore);
     const template = FARM_TEMPLATES[category] ?? DEFAULT_FARM;
-    const cost = EXPENSIVE_CHAINS.has(primaryChain)
+    const expensive = EXPENSIVE_CHAINS.has(primaryChain);
+    const costLabel = expensive ? "$15-40 gas budget" : "under $5 gas budget";
+    const cost = expensive
       ? "Budget roughly $15-40 for gas and fees on " + primaryChain + "; batch actions and avoid peak-fee hours"
       : "Budget under $5 for gas and fees on " + primaryChain + "; keep position sizes modest while farming";
+    const checkpoint =
+      `Checkpoint every two weeks: TVL moved ${signedPct(p.change_7d)} into this snapshot — ` +
+      `if it falls more than 20% in a week or a token is announced, re-read the plan before adding funds`;
     const farmSteps = [
       ...template.steps.map((s) => s.replaceAll("{chain}", primaryChain)),
       cost,
+      checkpoint,
       `Plan on ${template.horizon} (effort: ${template.effort.toLowerCase()}); a launch is never guaranteed, so only use funds you can afford to lose and only the official site`,
     ];
     for (const s of farmSteps) {
       if (s.trim().length < 20 || s.trim().length > 600) throw new Error(`farm step out of bounds for ${p.slug}: ${s}`);
     }
-    return { p, category, chains, primaryChain, multiple, momentumFactor, ageFactor, implied, score, farmSteps };
+    return {
+      p, category, chains, primaryChain, multiple, momentumFactor, ageFactor,
+      yearsTracked: round1(Math.max(0, yearsRaw)), implied, score, farmSteps,
+      effort: template.effort, horizon: template.horizon, costLabel,
+    };
   });
 
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : 1));
@@ -220,28 +256,59 @@ function buildBoard(snap: Snapshot) {
   for (const s of scored) if (watch.has(s.p.slug)) picked.set(s.p.slug, s); // coverage floor
   const chosen = [...picked.values()].sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : 1));
 
-  const rows = chosen.map((s, i) => ({
-    rank: i + 1,
-    slug: s.p.slug,
-    name: s.p.name,
-    category: s.category,
-    chains: s.chains,
-    primary_chain: s.primaryChain,
-    tvl_usd: s.p.tvl_usd,
-    change_7d: s.p.change_7d,
-    listed_at: s.p.listed_at,
-    watchlist: watch.has(s.p.slug),
-    token_recorded: !isTokenless(s.p),
-    implied_value_usd: s.implied,
-    value_multiple: s.multiple,
-    momentum_factor: round1(s.momentumFactor * 100) / 100,
-    age_factor: round1(s.ageFactor * 100) / 100,
-    score: s.score,
-    why:
-      `${s.p.name} secures ${money(s.p.tvl_usd)} of TVL across ${s.chains.length || 1} chain(s) and records no token; ` +
-      `at a ${s.multiple}x category multiple its launch would be worth about ${money(s.implied)}.`,
-    farm_steps: s.farmSteps,
-  }));
+  const totalImplied = chosen.reduce((a, s) => a + s.implied, 0);
+  const byCategory = new Map<string, typeof chosen>();
+  for (const s of chosen) byCategory.set(s.category, [...(byCategory.get(s.category) ?? []), s]);
+
+  const rows = chosen.map((s, i) => {
+    const peers = byCategory.get(s.category)!;
+    const tier = tierOf(s.implied);
+    const agePhrase = s.p.listed_at
+      ? `tracked since ${s.p.listed_at} (${s.yearsTracked} years) with no token recorded`
+      : "no listing date in the snapshot, and no token recorded";
+    return {
+      rank: i + 1,
+      slug: s.p.slug,
+      name: s.p.name,
+      category: s.category,
+      chains: s.chains,
+      primary_chain: s.primaryChain,
+      tvl_usd: s.p.tvl_usd,
+      change_7d: s.p.change_7d,
+      listed_at: s.p.listed_at,
+      years_tracked: s.yearsTracked,
+      watchlist: watch.has(s.p.slug),
+      token_recorded: !isTokenless(s.p),
+      implied_value_usd: s.implied,
+      value_multiple: s.multiple,
+      momentum_factor: round1(s.momentumFactor * 100) / 100,
+      age_factor: round1(s.ageFactor * 100) / 100,
+      tier: tier.tier,
+      tier_label: tier.label,
+      category_rank: peers.indexOf(s) + 1,
+      category_rows: peers.length,
+      board_share_pct: round1((1000 * s.implied) / totalImplied) / 10,
+      score: s.score,
+      farm_effort: s.effort,
+      farm_horizon: s.horizon,
+      farm_cost: s.costLabel,
+      why:
+        `${s.p.name} secures ${money(s.p.tvl_usd)} of TVL across ${s.chains.length || 1} chain(s), ` +
+        `${agePhrase}, and moved ${signedPct(s.p.change_7d)}. At a ${s.multiple}x ${s.category} multiple ` +
+        `(x${round1(s.momentumFactor * 100) / 100} momentum, x${round1(s.ageFactor * 100) / 100} age) ` +
+        `its launch would be worth about ${money(s.implied)} — tier ${tier.tier}, ` +
+        `#${peers.indexOf(s) + 1} of ${peers.length} ${s.category} rows on this board.`,
+      farm_steps: s.farmSteps,
+    };
+  });
+
+  const categoryMix = [...byCategory.entries()]
+    .map(([category, peers]) => ({
+      category,
+      rows: peers.length,
+      implied_value_usd: peers.reduce((a, s) => a + s.implied, 0),
+    }))
+    .sort((a, b) => b.implied_value_usd - a.implied_value_usd || (a.category < b.category ? -1 : 1));
 
   const meta = {
     competition: "token-radar-01",
@@ -250,16 +317,21 @@ function buildBoard(snap: Snapshot) {
     floor_usd: snap.floor_usd,
     snapshot_protocols: snap.protocols.length,
     watchlist_size: snap.watchlist.length,
+    watchlist_covered: rows.filter((r) => r.watchlist).length,
     tokenless_candidates: candidates.length,
     board_rows: rows.length,
     total_board_tvl_usd: rows.reduce((a, r) => a + r.tvl_usd, 0),
-    total_implied_value_usd: rows.reduce((a, r) => a + r.implied_value_usd, 0),
+    total_implied_value_usd: totalImplied,
+    median_implied_value_usd: rows[Math.floor(rows.length / 2)]!.implied_value_usd,
+    tier_counts: TIERS.map((t) => ({ tier: t.tier, label: t.label, min_usd: t.min, rows: rows.filter((r) => r.tier === t.tier).length })),
+    category_mix: categoryMix,
     categories: [...new Set(rows.map((r) => r.category))].sort(),
     methodology:
       "Tokenless = snapshot records gecko_id null and symbol null, minus wrapped/staked/bridged products " +
       "and CEX/bridge/liquid-staking categories; every watchlist slug is kept. Implied value = TVL x category " +
-      "multiple x momentum factor (7d change, clamped) x age factor (years tracked with no token). " +
-      "Score = 0.75*log-TVL + 0.15*chain breadth + 0.10*momentum. Deterministic.",
+      "multiple x momentum factor (7d change, clamped 0.85-1.30) x age factor (1 + 4% per year tracked with " +
+      "no token, capped at 4 years). Tiers: S >= $150M, A >= $60M, B >= $25M, C >= $10M, D below. " +
+      "Score = 0.75*log-TVL + 0.15*chain breadth + 0.10*momentum. Deterministic, no hardcoded names.",
   };
   return { rows, meta };
 }
@@ -301,7 +373,7 @@ function main(): void {
     buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }),
   );
   console.log(`snapshot: ${snap.protocols.length} protocols, watchlist ${snap.watchlist.length}, as of ${snap.as_of}`);
-  console.log(`board: ${rows.length} rows, total implied value ${money(meta.total_implied_value_usd)}`);
+  console.log(`board: ${rows.length} rows, total implied value ${money(meta.total_implied_value_usd)}, tiers ${meta.tier_counts.map((t) => `${t.tier}:${t.rows}`).join(" ")}`);
   console.log(`wrote ${out}/board.json, data.js, dashboard/ (${dash.length} files), screenshots/ (${shots.length} images), dossier.json`);
 }
 

@@ -3,37 +3,114 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Launch Radar — pre-token protocols ranked by implied value</title>
+<title>Token Launch Radar — pre-token protocols ranked by implied launch value</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header>
-  <h1>Token Launch Radar <span class="mark">◆</span></h1>
-  <p class="sub">Every protocol in the snapshot that still records <b>no token</b>, ranked by what a launch
-  would be worth. Implied value = TVL × category multiple × momentum × age. Click a row for its farm plan.
-  <span id="src"></span></p>
+<header class="masthead">
+  <div class="mast-text">
+    <p class="kicker">Field guide · DefiLlama snapshot <span id="asof"></span> · no token recorded</p>
+    <h1>Token Launch<br>Radar</h1>
+    <p class="lede">Every protocol in the snapshot that still records <b>no token</b>, ranked by what a
+    launch would be worth. Each row shows its working — TVL, category multiple, momentum, age —
+    and a farm plan with its cost and horizon. Click any row to open it.</p>
+    <p class="src" id="src"></p>
+  </div>
+  <figure class="radar" aria-hidden="true">
+    <svg id="radarSvg" viewBox="0 0 320 320" role="img"></svg>
+    <figcaption>Blips: the 24 strongest signals. Distance from centre = implied value; the sweep is decoration, the ranking is not.</figcaption>
+  </figure>
 </header>
+
 <section class="stats" id="stats"></section>
+
+<section class="panel" id="signalsPanel">
+  <div class="panel-head">
+    <h2>Strongest signals</h2>
+    <p>The five largest implied launch values on the board. Bars are to scale.</p>
+  </div>
+  <div id="signals"></div>
+  <div class="mix" id="mix"></div>
+</section>
+
 <div class="controls">
-  <input id="q" type="search" placeholder="Search protocol…" size="26">
+  <input id="q" type="search" placeholder="Search protocol or slug…" size="28">
   <select id="cat"><option value="">All categories</option></select>
   <select id="chain"><option value="">All chains</option></select>
+  <select id="tier">
+    <option value="">All tiers</option>
+    <option value="S">Tier S — strongest</option>
+    <option value="A">Tier A — strong</option>
+    <option value="B">Tier B — clear</option>
+    <option value="C">Tier C — faint</option>
+    <option value="D">Tier D — early blip</option>
+  </select>
   <select id="sort">
     <option value="rank">Sort: rank</option>
     <option value="tvl">Sort: TVL</option>
     <option value="value">Sort: implied value</option>
     <option value="score">Sort: score</option>
+    <option value="change">Sort: 7-day change</option>
   </select>
+  <span class="count" id="count"></span>
 </div>
+
 <main>
   <div id="detail" hidden></div>
   <table>
-    <thead><tr><th>#</th><th>Protocol</th><th>Category</th><th>Chains</th>
-    <th class="num">TVL</th><th class="num">7d</th><th class="num">Implied value</th><th class="num">Score</th></tr></thead>
+    <thead><tr>
+      <th>#</th><th>Protocol</th><th>Tier</th>
+      <th class="num">TVL</th><th class="num">7d</th>
+      <th class="num">Implied launch value</th><th>Farm plan</th>
+    </tr></thead>
     <tbody id="rows"></tbody>
   </table>
 </main>
-<footer id="method"></footer>
+
+<section class="panel method" id="methodPanel">
+  <div class="panel-head">
+    <h2>How the radar ranks</h2>
+    <p>One formula, applied to the snapshot's own figures. No hardcoded names.</p>
+  </div>
+  <p class="formula">implied value&nbsp;=&nbsp;TVL&nbsp;×&nbsp;category multiple&nbsp;×&nbsp;momentum&nbsp;×&nbsp;age</p>
+  <div class="method-grid">
+    <div>
+      <h3>Who is on the board</h3>
+      <p>A protocol is <b>pre-token</b> here when the snapshot records <code>gecko_id</code> null
+      <i>and</i> <code>symbol</code> null — DefiLlama has no token on record for it, which is not
+      proof none exists. Wrapped, staked and bridged products and categories that cannot launch
+      a token of their own (CEX, bridges, liquid staking/restaking, staking pools, chains) are
+      excluded. Every one of the <span id="watchN"></span> watchlist protocols is kept regardless:
+      the watchlist is the floor, never the ceiling.</p>
+      <h3>Momentum and age</h3>
+      <p>Momentum = <code>clamp(1 + change_7d / 200, 0.85, 1.30)</code>, so a protocol growing
+      into its launch counts for more, but a one-week spike cannot dominate. Age adds 4% per
+      year tracked with no token recorded, capped at four years — a protocol that has run for
+      years without issuing has more pent-up launch value, not less.</p>
+    </div>
+    <div>
+      <h3>Category multiples</h3>
+      <p>What fraction of TVL a launched token might plausibly be valued at. Prediction markets
+      and DEXes capture more of the value they secure; vault curators and allocators earn thin
+      fees, so they are marked down hardest.</p>
+      <ul class="multiples" id="multiples"></ul>
+    </div>
+    <div>
+      <h3>Tiers and farm plans</h3>
+      <p>Tier <b>S</b> ≥ $150M implied, <b>A</b> ≥ $60M, <b>B</b> ≥ $25M, <b>C</b> ≥ $10M,
+      <b>D</b> below. Each farm plan is a category playbook filled with the protocol's primary
+      chain, a gas budget ($15–40 on Ethereum-class chains, under $5 elsewhere), a horizon in
+      weeks, and a two-week checkpoint rule. Generic usage guidance, not financial advice.</p>
+      <h3>What this is not</h3>
+      <p>It does not predict whether or when a token launches, and no launch is guaranteed for
+      any row. “No token recorded” is DefiLlama's record, not proof. Curator/allocator value
+      at the top of the board is the most debatable claim here — the 0.15× multiple is the
+      discount, shown on every row so you can disagree with it precisely.</p>
+    </div>
+  </div>
+</section>
+
+<footer id="foot"></footer>
 <script src="../data.js"></script>
 <script src="app.js"></script>
 </body>
