@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>Token Launch Radar <span class="mark">◆</span></h1>
+  <p class="sub">Every protocol in the snapshot that still records <b>no token</b>, ranked by what a launch
+  would be worth. Implied value = TVL × category multiple × momentum × age. Click a row for its farm plan.
+  <span id="src"></span></p>
+</header>
+<section class="stats" id="stats"></section>
+<div class="controls">
+  <input id="q" type="search" placeholder="Search protocol…" size="26">
+  <select id="cat"><option value="">All categories</option></select>
+  <select id="chain"><option value="">All chains</option></select>
+  <select id="sort">
+    <option value="rank">Sort: rank</option>
+    <option value="tvl">Sort: TVL</option>
+    <option value="value">Sort: implied value</option>
+    <option value="score">Sort: score</option>
+  </select>
+</div>
+<main>
+  <div id="detail" hidden></div>
+  <table>
+    <thead><tr><th>#</th><th>Protocol</th><th>Category</th><th>Chains</th>
+    <th class="num">TVL</th><th class="num">7d</th><th class="num">Implied value</th><th class="num">Score</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<footer id="method"></footer>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
